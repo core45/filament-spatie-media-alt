@@ -1,0 +1,81 @@
+{
+    "name": "core45/filament-spatie-media-alt",
+    "description": "Alt text editing for images uploaded with Filament's Spatie Media Library plugin: one modal per field, per-locale text, a decorative flag, and a reader for your templates.",
+    "keywords": [
+        "laravel",
+        "filament",
+        "filament-plugin",
+        "spatie",
+        "media-library",
+        "alt-text",
+        "accessibility",
+        "seo"
+    ],
+    "homepage": "https://github.com/core45/filament-spatie-media-alt",
+    "license": "MIT",
+    "authors": [
+        {
+            "name": "core45",
+            "homepage": "https://core45.com"
+        }
+    ],
+    "require": {
+        "php": "^8.2",
+        "filament/filament": "^5.0",
+        "filament/spatie-laravel-media-library-plugin": "^5.0",
+        "illuminate/contracts": "^12.0|^13.0",
+        "illuminate/database": "^12.0|^13.0",
+        "illuminate/support": "^12.0|^13.0",
+        "spatie/laravel-medialibrary": "^11.0"
+    },
+    "require-dev": {
+        "larastan/larastan": "^3.0",
+        "laravel/pint": "^1.18",
+        "orchestra/testbench": "^10.0|^11.0",
+        "pestphp/pest": "^3.0|^4.0|^5.0",
+        "pestphp/pest-plugin-laravel": "^3.0|^4.0|^5.0",
+        "rector/rector": "^2.0"
+    },
+    "autoload": {
+        "psr-4": {
+            "Core45\\FilamentSpatieMediaAlt\\": "src"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "Core45\\FilamentSpatieMediaAlt\\Tests\\": "tests"
+        }
+    },
+    "extra": {
+        "laravel": {
+            "providers": [
+                "Core45\\FilamentSpatieMediaAlt\\FilamentSpatieMediaAltServiceProvider"
+            ]
+        },
+        "phpstan": {
+            "includes": [
+                "extension.neon"
+            ]
+        }
+    },
+    "scripts": {
+        "lint": "pint",
+        "stan": "phpstan analyse",
+        "test": "pest",
+        "ci": [
+            "@composer validate --strict",
+            "@lint --test",
+            "@stan",
+            "@test"
+        ]
+    },
+    "config": {
+        "sort-packages": true,
+        "allow-plugins": {
+            "pestphp/pest-plugin": true,
+            "phpstan/extension-installer": true
+        }
+    },
+    "minimum-stability": "stable",
+    "prefer-stable": true
+}

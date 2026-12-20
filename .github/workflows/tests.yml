@@ -1,0 +1,58 @@
+name: Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: tests-${{ github.workflow }}-${{ github.head_ref || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  tests:
+    name: P${{ matrix.php }} - L${{ matrix.laravel }} - Pest ${{ matrix.pest }} - ${{ matrix.stability }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # Every row below was proven to resolve with `composer update --dry-run`
+        # against its PHP platform. Laravel 11 is not listed: every 11.x release
+        # is covered by a Composer security advisory, so it cannot be installed
+        # with the default (blocking) audit policy.
+        include:
+          - { php: '8.2', laravel: '12', testbench: '^10.0', pest: '3', stability: prefer-stable }
+          - { php: '8.3', laravel: '12', testbench: '^10.0', pest: '4', stability: prefer-stable }
+          - { php: '8.3', laravel: '12', testbench: '^10.0', pest: '4', stability: prefer-lowest }
+          - { php: '8.3', laravel: '13', testbench: '^11.0', pest: '4', stability: prefer-stable }
+          - { php: '8.4', laravel: '13', testbench: '^11.0', pest: '5', stability: prefer-stable }
+          - { php: '8.5', laravel: '13', testbench: '^11.0', pest: '5', stability: prefer-stable }
+          - { php: '8.5', laravel: '13', testbench: '^11.0', pest: '5', stability: prefer-lowest }
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup PHP ${{ matrix.php }}
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          extensions: mbstring, dom, fileinfo, sqlite3, pdo_sqlite, gd, intl
+          coverage: none
+
+      - name: Require matrix versions
+        run: |
+          # laravel/framework replaces every illuminate/* package, so it pins the
+          # Laravel version under test. Static-analysis and refactoring tools are
+          # dropped because they are not needed (and not matched) by the test legs.
+          composer remove --no-update --dev rector/rector larastan/larastan
+          composer require --no-update --dev \
+            "laravel/framework:^${{ matrix.laravel }}.0" \
+            "orchestra/testbench:${{ matrix.testbench }}" \
+            "pestphp/pest:^${{ matrix.pest }}.0" \
+            "pestphp/pest-plugin-laravel:^${{ matrix.pest }}.0"
+
+      - name: Update dependencies
+        run: composer update --${{ matrix.stability }} --prefer-dist --no-interaction --no-progress
+
+      - name: Run tests
+        run: vendor/bin/pest

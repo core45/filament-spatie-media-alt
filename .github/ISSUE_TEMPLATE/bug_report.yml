@@ -1,0 +1,49 @@
+name: Bug report
+description: Something in filament-spatie-media-alt isn't behaving as documented.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting a bug. Please **do not** use this form for security
+        vulnerabilities; see [SECURITY.md](../../SECURITY.md) instead.
+
+  - type: input
+    id: package-version
+    attributes:
+      label: Package version
+      description: The `core45/filament-spatie-media-alt` version (or commit) you're on.
+      placeholder: "1.0.0 / dev-main@abc1234"
+    validations:
+      required: true
+
+  - type: input
+    id: versions
+    attributes:
+      label: PHP / Laravel / Filament / Media Library versions
+      placeholder: "PHP 8.4, Laravel 13.x, Filament 5.x, spatie/laravel-medialibrary 11.x"
+    validations:
+      required: true
+
+  - type: textarea
+    id: field
+    attributes:
+      label: Your upload field definition
+      description: The `SpatieMediaLibraryFileUpload::make(...)` chain, including `->withAltText(...)`.
+      render: php
+    validations:
+      required: true
+
+  - type: textarea
+    id: repro
+    attributes:
+      label: Steps to reproduce
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected vs actual behaviour
+    validations:
+      required: true

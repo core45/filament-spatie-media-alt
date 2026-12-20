@@ -1,0 +1,231 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Core45\FilamentSpatieMediaAlt\Support;
+
+use Core45\FilamentSpatieMediaAlt\Actions\EditAltTextAction;
+use Core45\FilamentSpatieMediaAlt\AltTextOptions;
+use Filament\Forms\Components\SpatieMediaLibraryFileUpload;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\MorphMany;
+use Illuminate\Support\Facades\Log;
+use JsonException;
+use Spatie\MediaLibrary\MediaCollections\Models\Media;
+
+/**
+ * Saves the modal's rows. Per changed row, in one transaction: lock the
+ * media row, read it fresh, re-check that it belongs to the record, the
+ * field's collection and media filter, check authorization, detect edits
+ * made by someone else, then merge only the changed keys.
+ *
+ * @internal
+ */
+final class AltTextWriter
+{
+    /**
+     * @param  array<mixed>  $rows
+     */
+    public static function save(SpatieMediaLibraryFileUpload $upload, AltTextOptions $options, array $rows): SaveResult
+    {
+        $result = new SaveResult;
+        $record = EditAltTextAction::record($upload);
+        $fresh = $record instanceof Model
+            ? $record->newQuery()->whereKey($record->getKey())->first()
+            : null;
+
+        if (! $fresh instanceof Model || ! method_exists($fresh, 'media')) {
+            $result->recordMissing = true;
+
+            return $result;
+        }
+
+        if (! EditAltTextAction::authorize($upload, $options, $fresh, null)) {
+            $result->unauthorized = true;
+
+            return $result;
+        }
+
+        $locales = EditAltTextAction::locales($upload, $options);
+        $keys = $locales === [] ? [AltTextStore::LANGUAGE_LESS] : $locales;
+        $allowsDecorative = EditAltTextAction::allowsDecorative($upload, $options);
+        $collection = $upload->getCollection() ?? 'default';
+
+        // Only media the field holds right now may be written.
+        $allowed = [];
+
+        foreach ((array) ($upload->getRawState() ?? []) as $value) {
+            if (is_string($value) && $value !== '') {
+                $allowed[strtolower($value)] = $value;
+            }
+        }
+
+        foreach ($rows as $row) {
+            if (! is_array($row) || ! is_string($row['uuid'] ?? null)) {
+                continue;
+            }
+
+            $uuid = $allowed[strtolower($row['uuid'])] ?? null;
+
+            if ($uuid === null) {
+                self::ignore('uuid is not in the field state', $row['uuid']);
+
+                continue;
+            }
+
+            $shown = self::decodeShown($row['shown'] ?? null, $keys);
+
+            if ($shown === null) {
+                self::ignore('shown values are missing or invalid', $uuid);
+
+                continue;
+            }
+
+            $textChanges = self::textChanges($row, $shown, $locales);
+            $decorativeChange = $allowsDecorative && array_key_exists('decorative', $row)
+                && (bool) $row['decorative'] !== $shown['decorative']
+                    ? (bool) $row['decorative']
+                    : null;
+
+            if ($textChanges === [] && $decorativeChange === null) {
+                continue;
+            }
+
+            $outcome = $fresh->getConnection()->transaction(static function () use ($upload, $options, $fresh, $uuid, $collection, $shown, $textChanges, $decorativeChange, $locales): string {
+                /** @var MorphMany<Media, Model> $relation */
+                $relation = $fresh->media();
+                $media = $relation->where('uuid', $uuid)->lockForUpdate()->first();
+
+                if (! $media instanceof Media || $media->collection_name !== $collection) {
+                    self::ignore('media does not belong to the record or the collection', $uuid);
+
+                    return 'ignored';
+                }
+
+                if ($upload->hasMediaFilter() && ! $upload->filterMedia(collect([$media]))->contains(static fn (mixed $item): bool => $item instanceof Media && $item->is($media))) {
+                    self::ignore('media does not pass the field media filter', $uuid);
+
+                    return 'ignored';
+                }
+
+                if (! EditAltTextAction::authorize($upload, $options, $fresh, $media)) {
+                    return 'unauthorized';
+                }
+
+                foreach ($textChanges as $key => $text) {
+                    if (AltTextStore::text($media, $key) !== $shown['texts'][$key]) {
+                        return 'conflict';
+                    }
+                }
+
+                if ($decorativeChange !== null && AltTextStore::isDecorative($media) !== $shown['decorative']) {
+                    return 'conflict';
+                }
+
+                AltTextStore::writeTexts($media, $textChanges, localized: $locales !== []);
+
+                if ($decorativeChange !== null) {
+                    AltTextStore::writeDecorative($media, $decorativeChange);
+                }
+
+                $media->save();
+
+                return 'saved';
+            });
+
+            match ($outcome) {
+                'saved' => $result->saved++,
+                'conflict' => $result->conflicts++,
+                'unauthorized' => $result->refused++,
+                default => $result->ignored++,
+            };
+        }
+
+        if ($record instanceof Model) {
+            $record->load('media');
+        }
+
+        return $result;
+    }
+
+    /**
+     * @param  array<mixed>  $row
+     * @param  array{texts: array<string, string|null>, decorative: bool}  $shown
+     * @param  list<string>  $locales
+     * @return array<string, string|null>
+     */
+    private static function textChanges(array $row, array $shown, array $locales): array
+    {
+        $submitted = [];
+
+        if ($locales === []) {
+            if (array_key_exists('text', $row)) {
+                $submitted[AltTextStore::LANGUAGE_LESS] = $row['text'];
+            }
+        } else {
+            $texts = is_array($row['texts'] ?? null) ? $row['texts'] : [];
+
+            foreach ($locales as $locale) {
+                if (array_key_exists($locale, $texts)) {
+                    $submitted[$locale] = $texts[$locale];
+                }
+            }
+        }
+
+        $changes = [];
+        $maxLength = (int) config('filament-spatie-media-alt.max_length', 250);
+
+        foreach ($submitted as $key => $value) {
+            if ($value !== null && ! is_string($value)) {
+                continue;
+            }
+
+            $clean = AltTextStore::clean($value);
+
+            if ($clean !== null && mb_strlen($clean) > $maxLength) {
+                $clean = mb_substr($clean, 0, $maxLength);
+            }
+
+            if ($clean !== $shown['texts'][$key]) {
+                $changes[$key] = $clean;
+            }
+        }
+
+        return $changes;
+    }
+
+    /**
+     * @param  list<string>  $keys
+     * @return array{texts: array<string, string|null>, decorative: bool}|null
+     */
+    private static function decodeShown(mixed $shown, array $keys): ?array
+    {
+        if (! is_string($shown)) {
+            return null;
+        }
+
+        try {
+            $decoded = json_decode($shown, true, 4, JSON_THROW_ON_ERROR);
+        } catch (JsonException) {
+            return null;
+        }
+
+        if (! is_array($decoded) || ! is_array($decoded['texts'] ?? null)) {
+            return null;
+        }
+
+        $texts = [];
+
+        foreach ($keys as $key) {
+            $value = $decoded['texts'][$key] ?? null;
+            $texts[$key] = is_string($value) ? $value : null;
+        }
+
+        return ['texts' => $texts, 'decorative' => ($decoded['decorative'] ?? false) === true];
+    }
+
+    private static function ignore(string $reason, string $uuid): void
+    {
+        Log::debug('filament-spatie-media-alt: ignored a submitted row: '.$reason, ['uuid' => $uuid]);
+    }
+}

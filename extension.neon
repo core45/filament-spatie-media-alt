@@ -1,0 +1,5 @@
+services:
+    -
+        class: Core45\FilamentSpatieMediaAlt\PHPStan\WithAltTextMethodsClassReflectionExtension
+        tags:
+            - phpstan.broker.methodsClassReflectionExtension
