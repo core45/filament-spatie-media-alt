@@ -6,11 +6,13 @@ use Core45\FilamentSpatieMediaAlt\SpatieMediaAlt;
 use Core45\FilamentSpatieMediaAlt\Tests\Fixtures\EditPost;
 use Core45\FilamentSpatieMediaAlt\Tests\Fixtures\Post;
 use Core45\FilamentSpatieMediaAlt\Tests\Fixtures\PostPolicy;
+use Core45\FilamentSpatieMediaAlt\Tests\Fixtures\SeparateConnectionMedia;
 use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\TextInput;
 use Illuminate\Auth\GenericUser;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Livewire\Livewire;
 use Spatie\MediaLibrary\MediaCollections\Models\Media;
@@ -20,7 +22,32 @@ function shownJson(?string $text = null, bool $decorative = false): string
     return json_encode(['texts' => ['*' => $text], 'decorative' => $decorative], JSON_THROW_ON_ERROR);
 }
 
-it('refuses media of another record even when forged into the field state', function (): void {
+/**
+ * A row whose hidden `uuid` (client state) was rewritten to point at another
+ * media item: the attack surface of the modal.
+ *
+ * @return array{uuid: string, shown: string, text: string}
+ */
+function forgedRow(Media $target, string $text = 'Hacked'): array
+{
+    return ['uuid' => (string) $target->uuid, 'shown' => shownJson(), 'text' => $text];
+}
+
+/**
+ * Asserts the modal lists exactly these media, in this order.
+ *
+ * @param  list<Media>  $media
+ */
+function expectRows(array $media): Closure
+{
+    return function (array $state) use ($media): array {
+        expect(altRowUuids($state))->toBe(array_map(static fn (Media $item): string => (string) $item->uuid, $media));
+
+        return [];
+    };
+}
+
+it('refuses media of another record forged into the field state and a row uuid', function (): void {
     $post = makePost();
     $own = addPhoto($post);
     $foreign = addPhoto(makePost('Other'));
@@ -29,14 +56,15 @@ it('refuses media of another record even when forged into the field state', func
     Livewire::test(EditPost::class, ['record' => $post])
         ->set('data.photos', [$own->uuid => $own->uuid, $foreign->uuid => $foreign->uuid])
         ->mountAction(altAction())
-        ->setActionData(['rows.r0.text' => 'Own', 'rows.forged' => ['uuid' => $foreign->uuid, 'shown' => shownJson(), 'text' => 'Hacked']])
+        ->assertActionDataSet(expectRows([$own]))
+        ->setActionData([altRow($own) => forgedRow($foreign)])
         ->callMountedAction();
 
-    expect($own->refresh()->getCustomProperty('alt'))->toBe('Own')
-        ->and($foreign->refresh()->hasCustomProperty('alt'))->toBeFalse();
+    expect($foreign->refresh()->hasCustomProperty('alt'))->toBeFalse()
+        ->and($own->refresh()->hasCustomProperty('alt'))->toBeFalse();
 });
 
-it('refuses a uuid that is not in the field state', function (): void {
+it('ignores a row uuid that is not in the field state', function (): void {
     $post = makePost();
     $kept = addPhoto($post);
     $removed = addPhoto($post);
@@ -45,14 +73,14 @@ it('refuses a uuid that is not in the field state', function (): void {
     Livewire::test(EditPost::class, ['record' => $post])
         ->set('data.photos', [$kept->uuid => $kept->uuid])
         ->mountAction(altAction())
-        ->assertActionDataSet(['rows.r1' => null])
-        ->setActionData(['rows.r1' => ['uuid' => $removed->uuid, 'shown' => shownJson(), 'text' => 'Sneaky']])
+        ->assertActionDataSet(expectRows([$kept]))
+        ->setActionData([altRow($kept) => forgedRow($removed)])
         ->callMountedAction();
 
     expect($removed->refresh()->hasCustomProperty('alt'))->toBeFalse();
 });
 
-it('refuses media of another collection forged into the field state', function (): void {
+it('refuses media of another collection forged into the field state and a row uuid', function (): void {
     $post = makePost();
     $photo = addPhoto($post);
     $document = addPhoto($post, collection: 'documents');
@@ -61,13 +89,14 @@ it('refuses media of another collection forged into the field state', function (
     Livewire::test(EditPost::class, ['record' => $post])
         ->set('data.photos', [$photo->uuid => $photo->uuid, $document->uuid => $document->uuid])
         ->mountAction(altAction())
-        ->setActionData(['rows.forged' => ['uuid' => $document->uuid, 'shown' => shownJson(), 'text' => 'Wrong collection']])
+        ->assertActionDataSet(expectRows([$photo]))
+        ->setActionData([altRow($photo) => forgedRow($document)])
         ->callMountedAction();
 
     expect($document->refresh()->hasCustomProperty('alt'))->toBeFalse();
 });
 
-it('refuses media that no longer passes the field media filter', function (): void {
+it('refuses media hidden by the field media filter forged into the field state and a row uuid', function (): void {
     $post = makePost();
     $visible = addPhoto($post, customProperties: ['group' => 'a']);
     $filtered = addPhoto($post, customProperties: ['group' => 'b']);
@@ -80,11 +109,92 @@ it('refuses media that no longer passes the field media filter', function (): vo
     Livewire::test(EditPost::class, ['record' => $post])
         ->set('data.photos', [$visible->uuid => $visible->uuid, $filtered->uuid => $filtered->uuid])
         ->mountAction(altAction())
-        ->assertActionDataSet(['rows.r0.uuid' => $visible->uuid, 'rows.r1' => null])
-        ->setActionData(['rows.forged' => ['uuid' => $filtered->uuid, 'shown' => shownJson(), 'text' => 'Filtered']])
+        ->assertActionDataSet(expectRows([$visible]))
+        ->setActionData([altRow($visible) => forgedRow($filtered)])
         ->callMountedAction();
 
     expect($filtered->refresh()->hasCustomProperty('alt'))->toBeFalse();
+});
+
+it('applies a positional media filter to the whole collection on save', function (): void {
+    $post = makePost();
+    $shown = addPhoto($post, name: 'shown.jpg');
+    $hidden = addPhoto($post, name: 'hidden.jpg');
+    EditPost::$components = fn (): array => [
+        photosField()->filterMediaUsing(fn (Collection $media): Collection => $media->take(1))->withAltText(),
+    ];
+
+    Livewire::test(EditPost::class, ['record' => $post])
+        ->set('data.photos', [$shown->uuid => $shown->uuid, $hidden->uuid => $hidden->uuid])
+        ->mountAction(altAction())
+        ->assertActionDataSet(expectRows([$shown]))
+        ->setActionData([altRow($shown) => forgedRow($hidden)])
+        ->callMountedAction();
+
+    expect($hidden->refresh()->hasCustomProperty('alt'))->toBeFalse();
+});
+
+it('still saves through a positional media filter', function (): void {
+    $post = makePost();
+    $shown = addPhoto($post, name: 'shown.jpg');
+    addPhoto($post, name: 'hidden.jpg');
+    EditPost::$components = fn (): array => [
+        photosField()->filterMediaUsing(fn (Collection $media): Collection => $media->take(1))->withAltText(),
+    ];
+
+    Livewire::test(EditPost::class, ['record' => $post])
+        ->mountAction(altAction())
+        ->setActionData([altRow($shown, 'text') => 'Shown'])
+        ->callMountedAction();
+
+    expect($shown->refresh()->getCustomProperty('alt'))->toBe('Shown');
+});
+
+it('saves the other rows when an image is deleted while the modal is open', function (): void {
+    $post = makePost();
+    $first = addPhoto($post, name: 'first.jpg');
+    $second = addPhoto($post, name: 'second.jpg');
+    EditPost::$components = fn (): array => [photosField()->withAltText()];
+
+    $component = Livewire::test(EditPost::class, ['record' => $post])
+        ->mountAction(altAction())
+        ->setActionData([altRow($first, 'text') => 'First', altRow($second, 'text') => 'Second']);
+
+    Media::query()->findOrFail($first->id)->delete();
+
+    $component->callMountedAction();
+
+    expect($second->refresh()->getCustomProperty('alt'))->toBe('Second');
+});
+
+it('runs the save transaction on the connection of the media model', function (): void {
+    config()->set('database.connections.media_side', ['driver' => 'sqlite', 'database' => ':memory:', 'prefix' => '']);
+    $default = DB::getDefaultConnection();
+    DB::setDefaultConnection('media_side');
+    (require __DIR__.'/../database/migrations/2024_01_01_000001_create_media_table.php')->up();
+    DB::setDefaultConnection($default);
+    config()->set('media-library.media_model', SeparateConnectionMedia::class);
+
+    $post = makePost();
+    $media = addPhoto($post);
+    $levels = [];
+    SpatieMediaAlt::authorizeUsing(function (?Media $media) use (&$levels): bool {
+        if ($media instanceof Media) {
+            $levels[] = DB::connection('media_side')->transactionLevel();
+        }
+
+        return true;
+    });
+    EditPost::$components = fn (): array => [photosField()->withAltText()];
+
+    Livewire::test(EditPost::class, ['record' => $post])
+        ->mountAction(altAction())
+        ->setActionData([altRow($media, 'text') => 'Car'])
+        ->callMountedAction();
+
+    expect($media)->toBeInstanceOf(SeparateConnectionMedia::class)
+        ->and($levels)->toBe([1])
+        ->and($media->refresh()->getCustomProperty('alt'))->toBe('Car');
 });
 
 it('does not overwrite a text someone else saved meanwhile', function (): void {
@@ -94,7 +204,7 @@ it('does not overwrite a text someone else saved meanwhile', function (): void {
 
     $component = Livewire::test(EditPost::class, ['record' => $post])
         ->mountAction(altAction())
-        ->setActionData(['rows.r0.text' => 'Mine']);
+        ->setActionData([altRow($media, 'text') => 'Mine']);
 
     $other = Media::query()->findOrFail($media->id);
     $other->setCustomProperty('alt', 'Theirs')->save();
@@ -111,7 +221,7 @@ it('merges only the changed locale when another locale changed meanwhile', funct
 
     $component = Livewire::test(EditPost::class, ['record' => $post])
         ->mountAction(altAction())
-        ->setActionData(['rows.r0.texts.en' => 'Car']);
+        ->setActionData([altRow($media, 'texts.en') => 'Car']);
 
     Media::query()->findOrFail($media->id)->setCustomProperty('alt', ['pl' => 'Auto'])->save();
 
@@ -141,7 +251,7 @@ it('checks the policy again on submit', function (): void {
 
     $component = Livewire::test(EditPost::class, ['record' => $post])
         ->mountAction(altAction())
-        ->setActionData(['rows.r0.text' => 'Allowed?']);
+        ->setActionData([altRow($media, 'text') => 'Allowed?']);
 
     PostPolicy::$allowUpdate = false;
     $component->callMountedAction();
@@ -158,7 +268,7 @@ it('uses an app authorization callback with record and media', function (): void
 
     Livewire::test(EditPost::class, ['record' => $post])
         ->mountAction(altAction())
-        ->setActionData(['rows.r0.text' => 'One', 'rows.r1.text' => 'Two'])
+        ->setActionData([altRow($allowed, 'text') => 'One', altRow($locked, 'text') => 'Two'])
         ->callMountedAction()
         ->assertNotified();
 
@@ -183,7 +293,7 @@ it('saves nothing when the record was soft-deleted after the modal opened', func
 
     $component = Livewire::test(EditPost::class, ['record' => $post])
         ->mountAction(altAction())
-        ->setActionData(['rows.r0.text' => 'Too late']);
+        ->setActionData([altRow($media, 'text') => 'Too late']);
 
     $post->delete();
     $component->callMountedAction()->assertNotified('This record no longer exists. Nothing was saved.');
@@ -222,12 +332,12 @@ it('resolves each repeater item its own upload at mount and at submit', function
 
     Livewire::test(EditPost::class, ['record' => $post])
         ->mountAction(altAction("children.record-{$childB->id}.photos"))
-        ->assertActionDataSet(['rows.r0.uuid' => $photoB->uuid])
-        ->setActionData(['rows.r0.text' => 'Second child'])
+        ->assertActionDataSet(expectRows([$photoB]))
+        ->setActionData([altRow($photoB, 'text') => 'Second child'])
         ->callMountedAction()
         ->mountAction(altAction("children.record-{$childA->id}.photos"))
-        ->assertActionDataSet(['rows.r0.uuid' => $photoA->uuid])
-        ->setActionData(['rows.r0.text' => 'First child'])
+        ->assertActionDataSet(expectRows([$photoA]))
+        ->setActionData([altRow($photoA, 'text') => 'First child'])
         ->callMountedAction();
 
     expect($photoA->refresh()->getCustomProperty('alt'))->toBe('First child')
@@ -256,7 +366,7 @@ it('works for an upload inside a parent action modal', function (): void {
     Livewire::test(EditPost::class, ['record' => $post])
         ->mountAction('editPhotos')
         ->mountAction(altAction(schema: 'mountedActionSchema0'))
-        ->setActionData(['rows.r0.text' => 'From a modal'])
+        ->setActionData([altRow($media, 'text') => 'From a modal'])
         ->callMountedAction();
 
     expect($media->refresh()->getCustomProperty('alt'))->toBe('From a modal');

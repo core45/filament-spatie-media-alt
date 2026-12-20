@@ -66,6 +66,27 @@ it('round-trips string to map and back without losing text', function (): void {
     expect(AltTextStore::text($media, '*'))->toBe('Plain');
 });
 
+it('keeps untouched keys of the stored map byte-identical', function (): void {
+    $stored = ['pl' => "\n", 'de' => ['x'], 7 => 'seven', 'fr' => "Voiture\x07  ", 'lt' => null, 'en' => 'Car'];
+    $media = makeMedia(['alt' => $stored]);
+
+    AltTextStore::writeTexts($media, ['en' => 'Red car'], localized: true);
+    expect($media->getCustomProperty('alt'))->toBe(array_replace($stored, ['en' => 'Red car']));
+
+    AltTextStore::writeTexts($media, ['en' => null], localized: true);
+    $expected = $stored;
+    unset($expected['en']);
+    expect($media->getCustomProperty('alt'))->toBe($expected);
+});
+
+it('keeps a stored string as is when a localized field adds a locale', function (): void {
+    $media = makeMedia(['alt' => " Old\ttext "]);
+
+    AltTextStore::writeTexts($media, ['en' => 'Car'], localized: true);
+
+    expect($media->getCustomProperty('alt'))->toBe(['*' => " Old\ttext ", 'en' => 'Car']);
+});
+
 it('never touches other custom properties', function (): void {
     $media = makeMedia(['alt' => 'Old', 'focal' => [1, 2], 'caption' => 'Cap']);
 

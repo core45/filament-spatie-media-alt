@@ -40,8 +40,8 @@ it('saves a language-less alt text from the modal', function (): void {
 
     Livewire::test(EditPost::class, ['record' => $post])
         ->mountAction(altAction())
-        ->assertActionDataSet(['rows.r0.uuid' => $media->uuid, 'rows.r0.text' => ''])
-        ->setActionData(['rows.r0.text' => '  A red   car '])
+        ->assertActionDataSet([altRow($media, 'uuid') => $media->uuid, altRow($media, 'text') => ''])
+        ->setActionData([altRow($media, 'text') => '  A red   car '])
         ->callMountedAction()
         ->assertHasNoActionErrors()
         ->assertActionHasLabel(altAction(), 'Image texts (1 of 1 described)');
@@ -58,7 +58,7 @@ it('saves per-locale texts and marks only required locales', function (): void {
 
     Livewire::test(EditPost::class, ['record' => $post])
         ->mountAction(altAction())
-        ->setActionData(['rows.r0.texts.en' => 'Car', 'rows.r0.texts.pl' => 'Samochód'])
+        ->setActionData([altRow($media, 'texts.en') => 'Car', altRow($media, 'texts.pl') => 'Samochód'])
         ->callMountedAction()
         ->assertHasNoActionErrors();
 
@@ -83,7 +83,7 @@ it('accepts locales from a closure that receives the record', function (): void 
 
     Livewire::test(EditPost::class, ['record' => $post])
         ->mountAction(altAction())
-        ->setActionData(['rows.r0.texts.lt' => 'Automobilis'])
+        ->setActionData([altRow($media, 'texts.lt') => 'Automobilis'])
         ->callMountedAction();
 
     expect($media->refresh()->getCustomProperty('alt'))->toBe(['lt' => 'Automobilis']);
@@ -96,7 +96,7 @@ it('stores the decorative flag and keeps the texts', function (): void {
 
     Livewire::test(EditPost::class, ['record' => $post])
         ->mountAction(altAction())
-        ->setActionData(['rows.r0.decorative' => true])
+        ->setActionData([altRow($media, 'decorative') => true])
         ->callMountedAction();
 
     $media->refresh();
@@ -116,14 +116,14 @@ it('hides the decorative switch when the field turns it off', function (): void 
 
 it('rejects a text longer than the maximum', function (): void {
     $post = makePost();
-    addPhoto($post);
+    $media = addPhoto($post);
     EditPost::$components = fn (): array => [photosField()->withAltText()];
 
     Livewire::test(EditPost::class, ['record' => $post])
         ->mountAction(altAction())
-        ->setActionData(['rows.r0.text' => str_repeat('a', 251)])
+        ->setActionData([altRow($media, 'text') => str_repeat('a', 251)])
         ->callMountedAction()
-        ->assertHasActionErrors(['rows.r0.text' => 'max']);
+        ->assertHasActionErrors([altRow($media, 'text') => 'max']);
 });
 
 it('lists images in the field order and unsaved uploads as pending', function (): void {
@@ -135,7 +135,11 @@ it('lists images in the field order and unsaved uploads as pending', function ()
     Livewire::test(EditPost::class, ['record' => $post])
         ->set('data.photos.new-upload', UploadedFile::fake()->image('new.jpg'))
         ->mountAction(altAction())
-        ->assertActionDataSet(['rows.r0.uuid' => $first->uuid, 'rows.r1.uuid' => $second->uuid, 'rows.r2' => null])
+        ->assertActionDataSet(function (array $state) use ($first, $second): array {
+            expect(altRowUuids($state))->toBe([$first->uuid, $second->uuid]);
+
+            return [];
+        })
         ->assertMountedActionModalSee('1 new file is not saved yet');
 });
 
@@ -148,7 +152,11 @@ it('lists images in the field order', function (): void {
     Livewire::test(EditPost::class, ['record' => $post])
         ->set('data.photos', [$second->uuid => $second->uuid, $first->uuid => $first->uuid])
         ->mountAction(altAction())
-        ->assertActionDataSet(['rows.r0.uuid' => $second->uuid, 'rows.r1.uuid' => $first->uuid]);
+        ->assertActionDataSet(function (array $state) use ($first, $second): array {
+            expect(altRowUuids($state))->toBe([$second->uuid, $first->uuid]);
+
+            return [];
+        });
 });
 
 it('keeps the app hint actions next to its own', function (): void {
@@ -173,7 +181,7 @@ it('keeps exactly one action when withAltText runs twice and the last call wins'
 
     Livewire::test(EditPost::class, ['record' => $post])
         ->mountAction(altAction())
-        ->setActionData(['rows.r0.texts.pl' => 'Auto'])
+        ->setActionData([altRow($media, 'texts.pl') => 'Auto'])
         ->callMountedAction();
 
     expect($media->refresh()->getCustomProperty('alt'))->toBe(['pl' => 'Auto']);
@@ -211,7 +219,7 @@ it('uses the global locales on a field that only calls withAltText()', function 
 
     Livewire::test(EditPost::class, ['record' => $post])
         ->mountAction(altAction())
-        ->setActionData(['rows.r0.texts.lt' => 'Automobilis'])
+        ->setActionData([altRow($media, 'texts.lt') => 'Automobilis'])
         ->callMountedAction();
 
     expect($media->refresh()->getCustomProperty('alt'))->toBe(['lt' => 'Automobilis']);
@@ -225,6 +233,51 @@ it('stops adding the action after disableEverywhere', function (): void {
 
     Livewire::test(EditPost::class, ['record' => $post])
         ->assertActionDoesNotExist(altAction());
+});
+
+it('forgets the global options after disableEverywhere', function (): void {
+    $post = makePost();
+    $media = addPhoto($post);
+    SpatieMediaAlt::enableEverywhere(locales: ['lt'], decorative: false);
+    SpatieMediaAlt::disableEverywhere();
+    EditPost::$components = fn (): array => [photosField()->withAltText()];
+
+    expect(SpatieMediaAlt::globalOptions())->toBeNull();
+
+    Livewire::test(EditPost::class, ['record' => $post])
+        ->mountAction(altAction())
+        ->assertMountedActionModalSee('Decorative image')
+        ->setActionData([altRow($media, 'text') => 'Car'])
+        ->callMountedAction();
+
+    expect($media->refresh()->getCustomProperty('alt'))->toBe('Car');
+});
+
+it('requires the first locale when no required locale is one of the field locales', function (): void {
+    $post = makePost();
+    addPhoto($post, customProperties: ['alt' => ['pl' => 'Auto']]);
+    EditPost::$components = fn (): array => [photosField()->withAltText(locales: ['en', 'pl'], requiredLocales: ['de'])];
+
+    Livewire::test(EditPost::class, ['record' => $post])
+        ->assertActionHasLabel(altAction(), 'Image texts (0 of 1 described)');
+});
+
+it('throws on an invalid locale code when the action renders', function (): void {
+    $post = makePost();
+    addPhoto($post);
+    EditPost::$components = fn (): array => [photosField()->withAltText(locales: ['en us'])];
+
+    try {
+        Livewire::test(EditPost::class, ['record' => $post]);
+    } catch (Throwable $exception) {
+        // Blade wraps the exception in a ViewException.
+        while (! $exception instanceof InvalidArgumentException && $exception->getPrevious() instanceof Throwable) {
+            $exception = $exception->getPrevious();
+        }
+    }
+
+    expect($exception ?? null)->toBeInstanceOf(InvalidArgumentException::class)
+        ->and($exception->getMessage())->toStartWith('Invalid alt text locale [en us]');
 });
 
 it('shows an explicit field even when it does not declare image types', function (): void {

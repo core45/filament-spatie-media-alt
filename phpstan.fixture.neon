@@ -1,0 +1,8 @@
+includes:
+    - vendor/larastan/larastan/extension.neon
+    - extension.neon
+
+parameters:
+    level: max
+    paths:
+        - tests/PHPStan

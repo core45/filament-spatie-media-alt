@@ -152,7 +152,10 @@ final class EditAltTextAction
             return [$locales[0]];
         }
 
-        return array_values(array_intersect(self::cleanLocales($required), $locales));
+        $required = array_values(array_intersect(self::cleanLocales($required), $locales));
+
+        // An empty or non-overlapping list would count every image as described.
+        return $required === [] ? [$locales[0]] : $required;
     }
 
     public static function allowsDecorative(SpatieMediaLibraryFileUpload $upload, AltTextOptions $options): bool
@@ -279,10 +282,10 @@ final class EditAltTextAction
         $locales = self::locales($upload, $options);
         $rows = [];
 
-        foreach (self::rows($upload)['media'] as $index => $media) {
+        foreach (self::rows($upload)['media'] as $media) {
             $shown = self::shownValues($media, $locales);
 
-            $rows['r'.$index] = [
+            $rows[self::rowKey($media)] = [
                 'uuid' => (string) $media->uuid,
                 'shown' => json_encode($shown, JSON_THROW_ON_ERROR),
                 'texts' => $locales === [] ? [] : array_map(static fn (?string $text): string => $text ?? '', $shown['texts']),
@@ -292,6 +295,16 @@ final class EditAltTextAction
         }
 
         return ['rows' => $rows];
+    }
+
+    /**
+     * The modal row of one media item, keyed by the media id rather than by
+     * position: when the field's media change between opening the modal and
+     * submitting it, every row's data still lands on its own media item.
+     */
+    public static function rowKey(Media $media): string
+    {
+        return 'm'.$media->getKey();
     }
 
     /**
@@ -327,7 +340,7 @@ final class EditAltTextAction
 
         $components = [];
 
-        foreach ($media as $index => $item) {
+        foreach ($media as $item) {
             $stored = AltTextStore::texts($item);
             $languageLess = $stored[AltTextStore::LANGUAGE_LESS] ?? null;
             $fileName = (string) $item->file_name;
@@ -360,7 +373,7 @@ final class EditAltTextAction
                 : __('filament-spatie-media-alt::messages.modal.row_missing', ['file' => $fileName]);
 
             $components[] = Fieldset::make($label)
-                ->statePath('rows.r'.$index)
+                ->statePath('rows.'.self::rowKey($item))
                 ->columns(1)
                 ->schema([
                     Hidden::make('uuid'),

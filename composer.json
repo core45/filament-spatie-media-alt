@@ -61,11 +61,13 @@
     "scripts": {
         "lint": "pint",
         "stan": "phpstan analyse",
+        "stan:fixture": "phpstan analyse -c phpstan.fixture.neon",
         "test": "pest",
         "ci": [
             "@composer validate --strict",
             "@lint --test",
             "@stan",
+            "@stan:fixture",
             "@test"
         ]
     },

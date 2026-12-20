@@ -49,3 +49,24 @@ function makeMedia(array $customProperties = [], string $name = 'photo'): Media
 
     return $media;
 }
+
+/**
+ * State path of one media item's row in the alt text modal, e.g. `rows.m12.text`.
+ */
+function altRow(Media $media, string $path = ''): string
+{
+    return 'rows.m'.$media->getKey().($path === '' ? '' : '.'.$path);
+}
+
+/**
+ * Uuids of the modal's rows, in the order the modal lists them.
+ *
+ * @param  array<string, mixed>  $state
+ * @return list<mixed>
+ */
+function altRowUuids(array $state): array
+{
+    $rows = is_array($state['rows'] ?? null) ? $state['rows'] : [];
+
+    return array_values(array_map(static fn (mixed $row): mixed => is_array($row) ? ($row['uuid'] ?? null) : null, $rows));
+}

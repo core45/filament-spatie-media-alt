@@ -35,3 +35,6 @@ jobs:
 
       - name: Run PHPStan
         run: vendor/bin/phpstan analyse --no-progress
+
+      - name: Run PHPStan on the withAltText() fixture with the package extension
+        run: vendor/bin/phpstan analyse -c phpstan.fixture.neon --no-progress

@@ -9,15 +9,18 @@ use Core45\FilamentSpatieMediaAlt\AltTextOptions;
 use Filament\Forms\Components\SpatieMediaLibraryFileUpload;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\MorphMany;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Log;
 use JsonException;
 use Spatie\MediaLibrary\MediaCollections\Models\Media;
 
 /**
- * Saves the modal's rows. Per changed row, in one transaction: lock the
- * media row, read it fresh, re-check that it belongs to the record, the
- * field's collection and media filter, check authorization, detect edits
- * made by someone else, then merge only the changed keys.
+ * Saves the modal's rows. Every row value, the hidden uuid included, is
+ * client state. Per changed row, in one transaction on the media
+ * connection: look the uuid up through the record's own media relation and
+ * lock it, re-check the field's collection and media filter, check
+ * authorization, detect edits made by someone else, then merge only the
+ * changed keys.
  *
  * @internal
  */
@@ -51,7 +54,13 @@ final class AltTextWriter
         $allowsDecorative = EditAltTextAction::allowsDecorative($upload, $options);
         $collection = $upload->getCollection() ?? 'default';
 
-        // Only media the field holds right now may be written.
+        // The media rows may live on another connection than the record: lock
+        // and write them inside a transaction on their own connection.
+        $mediaConnection = $fresh->media()->getQuery()->getConnection();
+
+        // Consistency, not authorization: the field state is client-writable,
+        // so this only skips rows for media the field no longer shows. The
+        // ownership, collection and media filter checks below are the guard.
         $allowed = [];
 
         foreach ((array) ($upload->getRawState() ?? []) as $value) {
@@ -91,7 +100,8 @@ final class AltTextWriter
                 continue;
             }
 
-            $outcome = $fresh->getConnection()->transaction(static function () use ($upload, $options, $fresh, $uuid, $collection, $shown, $textChanges, $decorativeChange, $locales): string {
+            $outcome = $mediaConnection->transaction(static function () use ($upload, $options, $fresh, $uuid, $collection, $shown, $textChanges, $decorativeChange, $locales): string {
+                // The real guard: only the record's own media relation is searched.
                 /** @var MorphMany<Media, Model> $relation */
                 $relation = $fresh->media();
                 $media = $relation->where('uuid', $uuid)->lockForUpdate()->first();
@@ -102,7 +112,7 @@ final class AltTextWriter
                     return 'ignored';
                 }
 
-                if ($upload->hasMediaFilter() && ! $upload->filterMedia(collect([$media]))->contains(static fn (mixed $item): bool => $item instanceof Media && $item->is($media))) {
+                if ($upload->hasMediaFilter() && ! self::passesMediaFilter($upload, $fresh, $collection, $media)) {
                     self::ignore('media does not pass the field media filter', $uuid);
 
                     return 'ignored';
@@ -146,6 +156,25 @@ final class AltTextWriter
         }
 
         return $result;
+    }
+
+    /**
+     * Run the field's media filter the way the field runs it: on the whole
+     * collection, read fresh, so positional filters (`take()`, index checks)
+     * give the same answer as in the modal.
+     */
+    private static function passesMediaFilter(SpatieMediaLibraryFileUpload $upload, Model $record, string $collection, Media $media): bool
+    {
+        if (! method_exists($record, 'getMedia')) {
+            return false;
+        }
+
+        $record->unsetRelation('media');
+
+        /** @var Collection<int, Media> $all */
+        $all = $record->getMedia($collection);
+
+        return $upload->filterMedia($all)->contains(static fn (mixed $item): bool => $item instanceof Media && $item->is($media));
     }
 
     /**

@@ -33,7 +33,7 @@ Use core45/filament-spatie-media-alt to let editors write alt text for images up
 `->withAltText(condition: true, locales: null, requiredLocales: null, decorative: null, authorize: null)` adds one hint action named `spatieMediaAlt`. Repeated calls update the same action, the last non-null arguments win, and `->withAltText(false)` removes it. `SpatieMediaAlt::enableEverywhere(locales:, requiredLocales:, decorative:)` adds it to every upload field whose accepted types are all `image/*` (set by `->image()`). An explicit `->withAltText()` shows on any field. Precedence for locales, required locales and decorative: field arguments, then `enableEverywhere()`, then config.
 
 ### Locales
-An empty `locales` array means one language-less text. With locales, each gets its own input. `requiredLocales` (default: the first locale) only drives the "N of M described" label and the row label, it never blocks saving. A language-less text (`*`) counts as covering every locale.
+An empty `locales` array means one language-less text. With locales, each gets its own input. `requiredLocales` (default: the first locale, also used when the list names none of the field's locales) only drives the "N of M described" label and the row label, it never blocks saving. A language-less text (`*`) counts as covering every locale.
 
 ### Storage
 The custom property `alt` is a string or a `{locale: text}` map where `*` is the language-less text. `alt_decorative` is `true` or absent. Saving merges only changed keys, keeps unconfigured locales, moves a stored string to `*` for a localized field, removes cleared keys, and never touches other custom properties.
@@ -42,10 +42,10 @@ The custom property `alt` is a string or a `{locale: text}` map where `*` is the
 The modal edits saved media. Files uploaded in the current form session appear as "not saved yet", and the action is disabled while the record does not exist.
 
 ### Saving is guarded
-Each changed row is written in a transaction on a locked, freshly read media row. The package rechecks that the media is in the field's state, belongs to the record and collection, passes the field's media filter, and is authorized. If the stored text differs from what the modal showed, that row is a conflict and is not saved. Text is cleaned to plain single-line text and limited by `max_length`.
+Every submitted value, the hidden row uuid included, is client state. Each changed row is written in a transaction on the media connection: the uuid is looked up only through the record's own `media()` relation and that row is locked and read fresh, then the package rechecks the field's collection, the field's media filter (run on the whole collection) and authorization. Rows whose uuid left the field's state are skipped for consistency; that check is not authorization. If the stored text differs from what the modal showed, that row is a conflict and is not saved. Text is cleaned to plain single-line text and limited by `max_length`.
 
 ### Authorization
-Default: the record's `update` policy when a policy exists, otherwise allowed. Override globally with `SpatieMediaAlt::authorizeUsing(fn ($record, $media) => ...)` or per field with `authorize:`. `$media` is `null` when the modal opens.
+Default: the record's `update` policy when a policy exists, otherwise allowed, so a model without a policy is editable by anyone who can open the form. `authorizeUsing()`, `fallbackLocaleUsing()` and `enableEverywhere()` are process-global: call them once at boot. Override globally with `SpatieMediaAlt::authorizeUsing(fn ($record, $media) => ...)` or per field with `authorize:`. `$media` is `null` when the modal opens.
 
 ### Reading
 `MediaAlt::for($media)->altAttribute($locale, $fallback)` returns a string for the attribute: `''` when decorative, else the locale text, the language-less text, the fallback locale's text, `$fallback`, the media name only if `fallback_to_media_name` is on, else `''`. Also `alt()`, `isDecorative()`, `isMissing()`.
@@ -56,10 +56,10 @@ $action = TestAction::make('spatieMediaAlt')->schemaComponent('photos', schema: 
 
 Livewire::test(EditPost::class, ['record' => $post])
     ->mountAction($action)
-    ->setActionData(['rows.r0.text' => 'A red car'])
+    ->setActionData(["rows.m{$media->id}.text" => 'A red car'])
     ->callMountedAction();
 ```
-Use `rows.rN.texts.{locale}` for localized fields and `rows.rN.decorative` for the switch. Call `SpatieMediaAlt::flush()` to reset the static global state between tests.
+Rows are keyed `m` plus the media id. Use `rows.m{id}.texts.{locale}` for localized fields and `rows.m{id}.decorative` for the switch. Call `SpatieMediaAlt::flush()` to reset the static global state between tests.
 
 ### Static analysis
 `withAltText()` is a macro. The package ships `extension.neon` (auto-included through `phpstan/extension-installer`) and `stubs/_ide_helper.php`.

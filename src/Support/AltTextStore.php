@@ -76,7 +76,8 @@ final class AltTextStore
      * Merge texts into the media's custom properties. Does not save the model.
      *
      * `$changes` maps a locale (or `*`) to its new text; null or '' removes
-     * that key. Keys not in `$changes` stay as they are. A language-less field
+     * that key. Keys not in `$changes` stay byte-identical, whatever their
+     * value. A language-less field
      * (`$localized = false`) keeps a stored string a string; a localized field
      * moves a stored string to `*`, so it is never lost.
      *
@@ -101,7 +102,13 @@ final class AltTextStore
             return;
         }
 
-        $map = self::texts($media);
+        // Start from the stored value as is, so keys outside `$changes` keep
+        // their exact bytes, even values that texts() would skip when reading.
+        $map = match (true) {
+            is_array($current) => $current,
+            is_string($current) => [self::LANGUAGE_LESS => $current],
+            default => [],
+        };
 
         foreach ($changes as $key => $text) {
             $clean = self::clean($text);

@@ -75,6 +75,7 @@ final class SpatieMediaAlt
     public static function disableEverywhere(): void
     {
         self::$enabledEverywhere = false;
+        self::$globalOptions = null;
     }
 
     public static function isEnabledEverywhere(): bool

@@ -75,7 +75,7 @@ SpatieMediaLibraryFileUpload::make('photos')
 | --- | --- | --- |
 | `condition` | `bool` | `true` shows the action, `false` removes it. Default `true`. |
 | `locales` | `array<string>\|Closure\|null` | Locales to edit. An empty array edits one language-less text. `null` uses the global setting, then the config. A closure may use the usual Filament injections, such as `$record`. |
-| `requiredLocales` | `array<string>\|Closure\|null` | Locales that must have text for an image to count as described. The default is the first locale. It only drives the count and the "(description missing)" row label, nothing is blocked. |
+| `requiredLocales` | `array<string>\|Closure\|null` | Locales that must have text for an image to count as described. The default is the first locale, and a list that names none of the field's `locales` (or is empty) also falls back to the first locale. It only drives the count and the "(description missing)" row label, nothing is blocked. |
 | `decorative` | `bool\|Closure\|null` | Whether the "Decorative image" switch is offered. Default is the config value (`true`). |
 | `authorize` | `?Closure` | Overrides the global authorization callback for this field. |
 
@@ -88,6 +88,8 @@ SpatieMediaLibraryFileUpload::make('documents')->withAltText(false);
 ```
 
 An explicit `->withAltText()` shows the action on any field, even one that does not declare image types.
+
+Locale codes may contain only letters, digits, `-` and `_` (at most 35 characters). Any other value in `locales` or `requiredLocales`, from the arguments, a closure, `enableEverywhere()` or the config, throws an `InvalidArgumentException` when the action is rendered, so a misconfiguration fails loudly instead of silently editing the wrong key.
 
 ### Everywhere
 
@@ -103,7 +105,9 @@ SpatieMediaAlt::enableEverywhere(
 );
 ```
 
-The global switch only covers image-only fields: a field whose accepted file types are all `image/*`, which is what `->image()` sets. A field that accepts anything, or any non-image type, is skipped. A field's own `->withAltText(...)` always wins over the global values. `SpatieMediaAlt::disableEverywhere()` stops adding the action to fields built afterwards, and `SpatieMediaAlt::isEnabledEverywhere()` tells you the current state.
+The global switch only covers image-only fields: a field whose accepted file types are all `image/*`, which is what `->image()` sets. A field that accepts anything, or any non-image type, is skipped. A field's own `->withAltText(...)` always wins over the global values. `SpatieMediaAlt::disableEverywhere()` stops adding the action to fields built afterwards and forgets the `enableEverywhere()` arguments, and `SpatieMediaAlt::isEnabledEverywhere()` tells you the current state.
+
+`enableEverywhere()`, `authorizeUsing()` and `fallbackLocaleUsing()` store process-global static state. Call them once at boot (a service provider or panel provider), never per request or per user: under Octane, Swoole or RoadRunner the values stay for every later request the worker serves. `SpatieMediaAlt::flush()` resets all of it.
 
 ### Authorization
 
@@ -113,7 +117,7 @@ SpatieMediaAlt::authorizeUsing(function ($record, $media) {
 });
 ```
 
-The default is the record's `update` policy when a policy exists for the record, otherwise the action is allowed. The check runs when the modal opens (the action is hidden when it fails) and again for every media item on save. `$media` is `null` when the modal opens and the media item on save. The closure may also ask for `$component` and the other Filament injections. A per-field `authorize` argument wins over the global callback.
+The default is the record's `update` policy when a policy exists for the record, otherwise the action is allowed. **A model without a policy is therefore editable by anyone who can open the form.** If your panel controls access some other way, register a policy for the model or an `authorizeUsing()` callback. The check runs when the modal opens (the action is hidden when it fails) and again for every media item on save. `$media` is `null` when the modal opens and the media item on save. The closure may also ask for `$component` and the other Filament injections. A per-field `authorize` argument wins over the global callback.
 
 ### Fallback locale
 
@@ -169,10 +173,14 @@ The value is plain text. Print it with Blade's `{{ }}`:
 ## Saving and safety
 
 - The modal saves immediately when you press "Save texts". It does not wait for the form's Save button.
-- For each changed row, in one transaction: the media row is locked and read fresh, the package checks that its uuid is in the field's current state, that it belongs to the record and the field's collection, and that it passes the field's media filter, then authorization runs for that media.
+- Everything the modal submits is client state, the hidden media uuid of each row included. The server never trusts it to pick a media item.
+- For each changed row, in one transaction on the media model's connection: the uuid is looked up only through the record's own `media()` relation, and that row is locked and read fresh. The package then checks that the media is in the field's collection and passes the field's media filter (run on the field's whole collection, so positional filters such as `take(3)` give the same answer as in the modal), then authorization runs for that media. These checks are the guard.
+- Rows whose uuid is no longer in the field's current state are skipped. The field state is client-writable too, so this only keeps the save consistent with what the field shows; it is not an authorization check.
+- Rows are keyed by media id, so an image deleted or reordered while the modal is open never moves a text onto another image.
 - If the stored text no longer equals what the modal showed when it opened, the row is a conflict: it is not saved, and a notification says it was changed by someone else. Reopen the modal to see the new text.
 - Text is cleaned to plain single-line text (control characters become spaces, whitespace collapses). The modal input is limited to `max_length` (default 250), and the server truncates to the same length.
-- A submitted uuid that is not part of the field, or a media item that is not the record's, is ignored and logged at debug level.
+- A submitted uuid that is not part of the field, or a media item that is not the record's, in another collection or hidden by the media filter, is ignored and logged at debug level.
+- Saving changes only the keys you edited. Other locales in the stored map stay byte-identical, even values the reader would skip.
 - Escaping is the template's job. See [SECURITY.md](SECURITY.md).
 
 ## Configuration
@@ -206,9 +214,11 @@ Precedence for `locales`, `required_locales` and `decorative`: the field's own `
 - `extension.neon`, declared under `extra.phpstan.includes` in `composer.json`. With `phpstan/extension-installer` it is included automatically. Without it, add the file to your `phpstan.neon` `includes`.
 - `stubs/_ide_helper.php`, a stub that declares the macro for your IDE.
 
+Both declare the full signature, so named and positional arguments type-check. The package's CI analyses `tests/PHPStan/fixture.php` with the extension (`composer stan:fixture`) to keep the declaration in step with the macro.
+
 ## Translations
 
-The package ships `en`, `pl`, `de`, `es`, `fr`, `it`, `pt` and `lt` under the `filament-spatie-media-alt::messages` namespace. Publish them with the `filament-spatie-media-alt-translations` tag to override a string or add a language.
+The package ships `en`, `pl`, `de`, `es`, `fr`, `it`, `pt`, `lt` and `hr` under the `filament-spatie-media-alt::messages` namespace. Publish them with the `filament-spatie-media-alt-translations` tag to override a string or add a language.
 
 ## Testing in your app
 
@@ -223,15 +233,15 @@ $action = TestAction::make('spatieMediaAlt')->schemaComponent('photos', schema: 
 
 Livewire::test(EditPost::class, ['record' => $post])
     ->mountAction($action)
-    ->assertActionDataSet(['rows.r0.uuid' => $media->uuid, 'rows.r0.text' => ''])
-    ->setActionData(['rows.r0.text' => 'A red car'])
+    ->assertActionDataSet(["rows.m{$media->id}.uuid" => $media->uuid, "rows.m{$media->id}.text" => ''])
+    ->setActionData(["rows.m{$media->id}.text" => 'A red car'])
     ->callMountedAction()
     ->assertHasNoActionErrors();
 
 expect($media->refresh()->getCustomProperty('alt'))->toBe('A red car');
 ```
 
-Rows are keyed `r0`, `r1`, ... in the field's order. A language-less field uses `rows.rN.text`, a localized one uses `rows.rN.texts.{locale}`, and the switch is `rows.rN.decorative`. Call `SpatieMediaAlt::flush()` in your test setup if a test changes global state, since the global switch, authorization and fallback callbacks are static.
+Rows are keyed `m` plus the media id (`rows.m12`) and listed in the field's order. A language-less field uses `rows.m{id}.text`, a localized one uses `rows.m{id}.texts.{locale}`, and the switch is `rows.m{id}.decorative`. Call `SpatieMediaAlt::flush()` in your test setup if a test changes global state, since the global switch, authorization and fallback callbacks are static.
 
 ## Supported matrix
 
