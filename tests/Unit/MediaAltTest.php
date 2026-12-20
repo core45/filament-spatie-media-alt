@@ -54,6 +54,21 @@ it('uses a runtime fallback locale resolver over the config', function (): void 
     expect(MediaAlt::for($media)->altAttribute())->toBe('Car');
 });
 
+it('does not call the fallback locale resolver for media without any text', function (): void {
+    $calls = 0;
+    SpatieMediaAlt::fallbackLocaleUsing(function (Media $media) use (&$calls): string {
+        $calls++;
+
+        return 'lt';
+    });
+
+    expect(MediaAlt::for(makeMedia())->altAttribute(fallback: 'Given'))->toBe('Given')
+        ->and($calls)->toBe(0);
+
+    expect(MediaAlt::for(makeMedia(['alt' => ['lt' => 'Automobilis']]))->altAttribute('en'))->toBe('Automobilis')
+        ->and($calls)->toBe(1);
+});
+
 it('reports missing text per locale; a language-less text counts', function (): void {
     expect(MediaAlt::for(makeMedia(['alt' => ['en' => 'Car']]))->isMissing('pl'))->toBeTrue()
         ->and(MediaAlt::for(makeMedia(['alt' => ['en' => 'Car']]))->isMissing('en'))->toBeFalse()

@@ -46,6 +46,12 @@ final readonly class MediaAlt
             return $texts[AltTextStore::LANGUAGE_LESS];
         }
 
+        // Nothing stored in any language: the fallback resolver (which may query
+        // the database) has nothing to pick from, so it is not called.
+        if ($texts === []) {
+            return null;
+        }
+
         $fallbackLocale = SpatieMediaAlt::resolveFallbackLocale($this->media);
 
         return $fallbackLocale !== null ? ($texts[$fallbackLocale] ?? null) : null;
