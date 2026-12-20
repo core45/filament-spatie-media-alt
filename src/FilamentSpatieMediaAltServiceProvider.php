@@ -6,6 +6,9 @@ namespace Core45\FilamentSpatieMediaAlt;
 
 use Closure;
 use Filament\Forms\Components\SpatieMediaLibraryFileUpload;
+use Filament\Support\Facades\FilamentView;
+use Filament\View\PanelsRenderHook;
+use Illuminate\Support\Facades\Vite;
 use Illuminate\Support\ServiceProvider;
 
 final class FilamentSpatieMediaAltServiceProvider extends ServiceProvider
@@ -18,6 +21,15 @@ final class FilamentSpatieMediaAltServiceProvider extends ServiceProvider
     public function boot(): void
     {
         $this->loadTranslationsFrom(__DIR__.'/../resources/lang', 'filament-spatie-media-alt');
+
+        // Inline, so host apps need no `filament:assets` publish step. The
+        // config is read when the page renders, so it can change at runtime.
+        FilamentView::registerRenderHook(
+            PanelsRenderHook::SCRIPTS_AFTER,
+            static fn (): string => config('filament-spatie-media-alt.preview_buttons', true)
+                ? self::previewButtonsMarkup()
+                : '',
+        );
 
         if ($this->app->runningInConsole()) {
             $this->publishes([
@@ -53,5 +65,25 @@ final class FilamentSpatieMediaAltServiceProvider extends ServiceProvider
                 authorize: $authorize,
             );
         });
+    }
+
+    /**
+     * The per-image button script and its styles. The files are read once per
+     * process; the CSP nonce (Laravel's `Vite::cspNonce()`) is added per request
+     * when the app uses one.
+     */
+    public static function previewButtonsMarkup(): string
+    {
+        static $css = null;
+        static $js = null;
+
+        $css ??= (string) file_get_contents(__DIR__.'/../resources/css/preview-buttons.css');
+        $js ??= (string) file_get_contents(__DIR__.'/../resources/js/preview-buttons.js');
+
+        $nonce = Vite::cspNonce();
+        $nonceAttribute = filled($nonce) ? ' nonce="'.e($nonce).'"' : '';
+
+        return '<style'.$nonceAttribute.'>'.$css.'</style>'
+            .'<script data-navigate-once'.$nonceAttribute.'>'.$js.'</script>';
     }
 }

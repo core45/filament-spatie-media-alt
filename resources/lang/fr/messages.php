@@ -7,9 +7,12 @@ return [
         'label' => 'Textes des images',
         'label_with_count' => 'Textes des images (:described décrites sur :total)',
         'save_record_first' => 'Enregistrez d\'abord le formulaire pour décrire ses images.',
+        'item_label' => 'Modifier le texte alternatif',
+        'item_label_missing' => 'Texte alternatif manquant : modifier',
     ],
     'modal' => [
         'heading' => 'Textes des images : :field',
+        'heading_single' => 'Texte de l\'image : :file',
         'description' => 'Décrivez chaque image pour les personnes qui ne peuvent pas la voir et pour les moteurs de recherche. Les modifications sont enregistrées en cliquant sur le bouton ci-dessous, indépendamment du formulaire.',
         'submit' => 'Enregistrer les textes',
         'alt' => 'Texte alternatif',
@@ -19,6 +22,7 @@ return [
         'row_missing' => ':file (description manquante)',
         'pending' => '{1} 1 nouveau fichier n\'est pas encore enregistré. Enregistrez d\'abord le formulaire, puis décrivez-le.|[2,*] :count nouveaux fichiers ne sont pas encore enregistrés. Enregistrez d\'abord le formulaire, puis décrivez-les.',
         'empty' => 'Ce champ ne contient aucune image enregistrée.',
+        'empty_single' => 'Cette image n\'est pas enregistrée dans ce champ, ou vous ne pouvez pas la modifier.',
     ],
     'notifications' => [
         'saved' => '{0} Rien n\'a changé.|{1} 1 texte d\'image enregistré.|[2,*] :count textes d\'images enregistrés.',

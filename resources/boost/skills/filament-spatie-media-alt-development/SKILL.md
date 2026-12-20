@@ -38,6 +38,9 @@ An empty `locales` array means one language-less text. With locales, each gets i
 ### Storage
 The custom property `alt` is a string or a `{locale: text}` map where `*` is the language-less text. `alt_decorative` is `true` or absent. Saving merges only changed keys, keeps unconfigured locales, moves a stored string to `*` for a localized field, removes cleared keys, and never touches other custom properties.
 
+### Per-image buttons
+Each saved image in the upload preview gets a small round button that opens the modal for that image only (heading "Image text: {file}"); amber means not described yet. The hint action carries a `data-filament-spatie-media-alt` JSON attribute listing the editable media, and an inline script added through `PanelsRenderHook::SCRIPTS_AFTER` places the buttons and calls `mountAction()` with `{media: <uuid>}` (`SpatieMediaAlt::MEDIA_ARGUMENT`). A uuid not in the field, or a malformed one, shows an empty modal and saves nothing. Forms outside a Filament panel get no buttons. Set `preview_buttons` to `false` to switch them off. Media the `authorize` callback denies are left out of the modal, the described count and the buttons.
+
 ### Saved media only
 The modal edits saved media. Files uploaded in the current form session appear as "not saved yet", and the action is disabled while the record does not exist.
 
@@ -65,6 +68,7 @@ Rows are keyed `m` plus the media id. Use `rows.m{id}.texts.{locale}` for locali
 `withAltText()` is a macro. The package ships `extension.neon` (auto-included through `phpstan/extension-installer`) and `stubs/_ide_helper.php`.
 
 ## Do and Don't
+- Do expect per-image buttons only on saved images inside a Filament panel. Don't add a `filament:assets` step for them.
 - Do print reader output with `{{ }}`. Don't use `{!! !!}`: the value is plain text.
 - Do pass a sensible `$fallback` (for example the record's name) to `altAttribute()`. Don't rely on the file name; it is used only if `fallback_to_media_name` is enabled.
 - Do use `->image()` on upload fields that should get the global action. Don't expect the global switch on a field that accepts any file type.

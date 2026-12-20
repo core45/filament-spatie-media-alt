@@ -1,0 +1,43 @@
+.fi-fsma-preview-btn {
+    position: absolute;
+    z-index: 10;
+    bottom: 0.9375em;
+    left: calc(50% + 1.5em);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 2em;
+    height: 2em;
+    padding: 0.375em;
+    border: 0;
+    border-radius: 9999px;
+    background: rgba(0, 0, 0, 0.5);
+    color: #fff;
+    cursor: pointer;
+    pointer-events: auto;
+    transition: background-color 0.15s ease;
+}
+
+.fi-fsma-preview-btn:hover,
+.fi-fsma-preview-btn:focus-visible {
+    background: rgba(0, 0, 0, 0.75);
+}
+
+.fi-fsma-preview-btn:focus-visible {
+    outline: 2px solid #fff;
+    outline-offset: 2px;
+}
+
+.fi-fsma-preview-btn.fi-fsma-missing {
+    background: rgba(217, 119, 6, 0.9);
+}
+
+.fi-fsma-preview-btn.fi-fsma-missing:hover,
+.fi-fsma-preview-btn.fi-fsma-missing:focus-visible {
+    background: rgba(180, 83, 9, 1);
+}
+
+.fi-fsma-preview-btn svg {
+    width: 100%;
+    height: 100%;
+}

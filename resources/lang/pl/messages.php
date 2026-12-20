@@ -7,9 +7,12 @@ return [
         'label' => 'Teksty obrazów',
         'label_with_count' => 'Teksty obrazów (opisano :described z :total)',
         'save_record_first' => 'Najpierw zapisz formularz, aby opisać jego obrazy.',
+        'item_label' => 'Edytuj tekst alternatywny',
+        'item_label_missing' => 'Brak tekstu alternatywnego: edytuj',
     ],
     'modal' => [
         'heading' => 'Teksty obrazów: :field',
+        'heading_single' => 'Tekst obrazu: :file',
         'description' => 'Opisz każdy obraz dla osób, które go nie widzą, oraz dla wyszukiwarek. Zmiany zapisują się po naciśnięciu przycisku poniżej, niezależnie od formularza.',
         'submit' => 'Zapisz teksty',
         'alt' => 'Tekst alternatywny',
@@ -19,6 +22,7 @@ return [
         'row_missing' => ':file (brak opisu)',
         'pending' => ':count nowy plik nie jest jeszcze zapisany. Najpierw zapisz formularz, a potem go opisz.|:count nowe pliki nie są jeszcze zapisane. Najpierw zapisz formularz, a potem je opisz.|:count nowych plików nie jest jeszcze zapisanych. Najpierw zapisz formularz, a potem je opisz.',
         'empty' => 'To pole nie ma zapisanych obrazów.',
+        'empty_single' => 'Ten obraz nie jest zapisany w tym polu albo nie możesz go edytować.',
     ],
     'notifications' => [
         'saved' => 'Zapisano :count tekst obrazu.|Zapisano :count teksty obrazów.|Zapisano :count tekstów obrazów.|{0} Nic nie zmieniono.',

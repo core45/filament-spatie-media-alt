@@ -4,6 +4,29 @@ All notable changes to `core45/filament-spatie-media-alt` are documented in this
 [Keep a Changelog](https://keepachangelog.com/en/1.0.0/), and this project adheres to
 [Semantic Versioning](https://semver.org/).
 
+## [1.1.0] - 2026-12-20
+
+### Added
+
+- A small round button (chat-bubble icon) on each saved image in the upload preview, next to FilePond's image-edit
+  pencil when present. It opens the alt text modal scoped to that one image, with the heading "Image text: {file}".
+  An amber button means the image is not described yet. The hint action stays and still edits all images.
+- The hint action carries a `data-filament-spatie-media-alt` attribute (HTML-escaped JSON) that lists the field's saved
+  media the user may edit. An inline script and style, added to Filament panel pages through the
+  `PanelsRenderHook::SCRIPTS_AFTER` render hook, place the buttons and call `mountAction()` with `{media: <uuid>}`.
+  No `filament:assets` step is needed. Forms rendered outside a Filament panel get no buttons.
+- Config key `preview_buttons` (default `true`) switches the buttons off.
+- The inline script and style carry Laravel's CSP nonce (`Vite::cspNonce()`) when the app sets one.
+- Action argument `media` (constant `SpatieMediaAlt::MEDIA_ARGUMENT`): a uuid scopes the modal to that image. A uuid
+  that is not in the field, or a malformed value, shows an empty modal and saves nothing.
+- Translation keys `action.item_label`, `action.item_label_missing`, `modal.heading_single` and `modal.empty_single`
+  for all nine locales.
+
+### Changed
+
+- Security: images that the `authorize` callback denies for a specific media item are now left out of the modal, the
+  described count and the buttons. Before, the modal listed them and only the save refused them.
+
 ## [1.0.0] - 2026-12-20
 
 ### Added

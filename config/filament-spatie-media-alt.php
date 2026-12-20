@@ -40,6 +40,20 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Per-image buttons
+    |--------------------------------------------------------------------------
+    |
+    | Adds a small button to each saved image in the upload preview that opens
+    | the alt text modal for that image only. The hint action above the field
+    | stays either way. The script is added to Filament panel pages through a
+    | render hook, so forms rendered outside a panel get no buttons.
+    |
+    */
+
+    'preview_buttons' => true,
+
+    /*
+    |--------------------------------------------------------------------------
     | Reader
     |--------------------------------------------------------------------------
     |

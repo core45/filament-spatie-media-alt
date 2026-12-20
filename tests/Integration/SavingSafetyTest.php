@@ -192,8 +192,10 @@ it('runs the save transaction on the connection of the media model', function ()
         ->setActionData([altRow($media, 'text') => 'Car'])
         ->callMountedAction();
 
+    // Rendering also authorizes each image (outside any transaction, level 0);
+    // the writer's check is the only one inside the save transaction.
     expect($media)->toBeInstanceOf(SeparateConnectionMedia::class)
-        ->and($levels)->toBe([1])
+        ->and(array_values(array_filter($levels)))->toBe([1])
         ->and($media->refresh()->getCustomProperty('alt'))->toBe('Car');
 });
 

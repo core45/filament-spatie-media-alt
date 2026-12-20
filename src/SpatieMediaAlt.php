@@ -20,6 +20,16 @@ final class SpatieMediaAlt
 {
     public const ACTION_NAME = 'spatieMediaAlt';
 
+    /**
+     * Action argument that scopes the modal to one media item (its uuid).
+     */
+    public const MEDIA_ARGUMENT = 'media';
+
+    /**
+     * Attribute on the hint action that the per-image preview buttons read.
+     */
+    public const PREVIEW_ATTRIBUTE = 'data-filament-spatie-media-alt';
+
     /** @var WeakMap<SpatieMediaLibraryFileUpload, AltTextOptions>|null */
     private static ?WeakMap $options = null;
 
@@ -85,8 +95,11 @@ final class SpatieMediaAlt
 
     /**
      * Decide whether the current user may edit the texts of a record's media.
-     * The closure may ask for `$record`, `$media` (null when the modal opens),
-     * and the usual Filament injections such as `$component`.
+     * The closure may ask for `$record`, `$media` (null for the field-level
+     * check that shows the action; the media item when images are listed for
+     * the modal, the count and the per-image buttons, and again on save), and
+     * the usual Filament injections such as `$component`. Do not treat a
+     * non-null `$media` as "saving".
      */
     public static function authorizeUsing(?Closure $callback): void
     {

@@ -7,9 +7,12 @@ return [
         'label' => 'Tekstovi slika',
         'label_with_count' => 'Tekstovi slika (opisano :described od :total)',
         'save_record_first' => 'Najprije spremite obrazac kako biste opisali njegove slike.',
+        'item_label' => 'Uredi alternativni tekst',
+        'item_label_missing' => 'Nedostaje alternativni tekst: uredi',
     ],
     'modal' => [
         'heading' => 'Tekstovi slika: :field',
+        'heading_single' => 'Tekst slike: :file',
         'description' => 'Opišite svaku sliku za osobe koje je ne mogu vidjeti i za tražilice. Promjene se spremaju kada pritisnete gumb ispod, neovisno o obrascu.',
         'submit' => 'Spremi tekstove',
         'alt' => 'Alternativni tekst',
@@ -19,6 +22,7 @@ return [
         'row_missing' => ':file (nedostaje opis)',
         'pending' => ':count nova datoteka još nije spremljena. Najprije spremite obrazac, a zatim je opišite.|:count nove datoteke još nisu spremljene. Najprije spremite obrazac, a zatim ih opišite.|:count novih datoteka još nije spremljeno. Najprije spremite obrazac, a zatim ih opišite.',
         'empty' => 'Ovo polje nema spremljenih slika.',
+        'empty_single' => 'Ova slika nije spremljena u ovom polju ili je ne možete uređivati.',
     ],
     'notifications' => [
         'saved' => 'Spremljen je :count tekst slike.|Spremljena su :count teksta slika.|Spremljeno je :count tekstova slika.|{0} Ništa nije promijenjeno.',

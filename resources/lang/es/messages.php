@@ -7,9 +7,12 @@ return [
         'label' => 'Textos de imágenes',
         'label_with_count' => 'Textos de imágenes (:described de :total descritas)',
         'save_record_first' => 'Guarda primero el formulario para describir sus imágenes.',
+        'item_label' => 'Editar texto alternativo',
+        'item_label_missing' => 'Falta el texto alternativo: editar',
     ],
     'modal' => [
         'heading' => 'Textos de imágenes: :field',
+        'heading_single' => 'Texto de la imagen: :file',
         'description' => 'Describe cada imagen para las personas que no pueden verla y para los buscadores. Los cambios se guardan al pulsar el botón de abajo, independientemente del formulario.',
         'submit' => 'Guardar textos',
         'alt' => 'Texto alternativo',
@@ -19,6 +22,7 @@ return [
         'row_missing' => ':file (falta la descripción)',
         'pending' => '{1} 1 archivo nuevo aún no está guardado. Guarda primero el formulario y luego descríbelo.|[2,*] :count archivos nuevos aún no están guardados. Guarda primero el formulario y luego descríbelos.',
         'empty' => 'Este campo no tiene imágenes guardadas.',
+        'empty_single' => 'Esta imagen no está guardada en este campo o no puedes editarla.',
     ],
     'notifications' => [
         'saved' => '{0} No ha cambiado nada.|{1} 1 texto de imagen guardado.|[2,*] :count textos de imágenes guardados.',

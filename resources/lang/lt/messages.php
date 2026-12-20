@@ -7,9 +7,12 @@ return [
         'label' => 'Vaizdų tekstai',
         'label_with_count' => 'Vaizdų tekstai (aprašyta :described iš :total)',
         'save_record_first' => 'Pirmiausia išsaugokite formą, kad galėtumėte aprašyti jos vaizdus.',
+        'item_label' => 'Redaguoti alternatyvųjį tekstą',
+        'item_label_missing' => 'Trūksta alternatyviojo teksto: redaguoti',
     ],
     'modal' => [
         'heading' => 'Vaizdų tekstai: :field',
+        'heading_single' => 'Vaizdo tekstas: :file',
         'description' => 'Aprašykite kiekvieną vaizdą žmonėms, kurie jo nemato, ir paieškos sistemoms. Pakeitimai išsaugomi paspaudus žemiau esantį mygtuką, nepriklausomai nuo formos.',
         'submit' => 'Išsaugoti tekstus',
         'alt' => 'Alternatyvusis tekstas',
@@ -19,6 +22,7 @@ return [
         'row_missing' => ':file (trūksta aprašymo)',
         'pending' => ':count naujas failas dar neišsaugotas. Pirmiausia išsaugokite formą, tada jį aprašykite.|:count nauji failai dar neišsaugoti. Pirmiausia išsaugokite formą, tada juos aprašykite.|:count naujų failų dar neišsaugota. Pirmiausia išsaugokite formą, tada juos aprašykite.',
         'empty' => 'Šiame lauke nėra išsaugotų vaizdų.',
+        'empty_single' => 'Šis vaizdas nėra išsaugotas šiame lauke arba negalite jo redaguoti.',
     ],
     'notifications' => [
         'saved' => 'Išsaugotas :count vaizdo tekstas.|Išsaugoti :count vaizdų tekstai.|Išsaugota :count vaizdų tekstų.|{0} Nieko nepakeista.',

@@ -7,9 +7,12 @@ return [
         'label' => 'Bildtexte',
         'label_with_count' => 'Bildtexte (:described von :total beschrieben)',
         'save_record_first' => 'Speichern Sie zuerst das Formular, um die Bilder zu beschreiben.',
+        'item_label' => 'Alternativtext bearbeiten',
+        'item_label_missing' => 'Alternativtext fehlt: bearbeiten',
     ],
     'modal' => [
         'heading' => 'Bildtexte: :field',
+        'heading_single' => 'Bildtext: :file',
         'description' => 'Beschreiben Sie jedes Bild für Personen, die es nicht sehen können, und für Suchmaschinen. Änderungen werden beim Klick auf die Schaltfläche unten gespeichert, unabhängig vom Formular.',
         'submit' => 'Texte speichern',
         'alt' => 'Alternativtext',
@@ -19,6 +22,7 @@ return [
         'row_missing' => ':file (Beschreibung fehlt)',
         'pending' => '{1} 1 neue Datei ist noch nicht gespeichert. Speichern Sie zuerst das Formular und beschreiben Sie sie dann.|[2,*] :count neue Dateien sind noch nicht gespeichert. Speichern Sie zuerst das Formular und beschreiben Sie sie dann.',
         'empty' => 'Dieses Feld enthält keine gespeicherten Bilder.',
+        'empty_single' => 'Dieses Bild ist in diesem Feld nicht gespeichert, oder Sie dürfen es nicht bearbeiten.',
     ],
     'notifications' => [
         'saved' => '{0} Nichts geändert.|{1} 1 Bildtext gespeichert.|[2,*] :count Bildtexte gespeichert.',

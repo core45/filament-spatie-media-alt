@@ -21,6 +21,7 @@ The field gets a hint action, "Image texts (3 of 5 described)". It opens one mod
 - **Per-language texts or a single text.** Pass `locales`, or leave it empty for one language-less text. Required locales only drive the "described" count.
 - **Decorative images.** A switch marks an image as decorative so the reader returns `alt=""`. The written texts are kept.
 - **Switch it on for the whole app.** `SpatieMediaAlt::enableEverywhere()` covers every upload field that accepts only images. A field can still opt out with `->withAltText(false)`.
+- **A button on each image.** Saved images in the upload preview get a small round button that opens the modal for that image only. An amber button means the image is not described yet.
 - **Safe to save.** Authorization is checked when the modal opens and again per media on save. Each write locks the media row, re-checks ownership, and refuses to overwrite text that someone else changed in the meantime.
 - **Plain storage.** Texts live in the media item's `custom_properties` (`alt`, `alt_decorative`). No table, no migration, and no other custom property is touched.
 - **A reader for templates.** `MediaAlt::for($media)` resolves locale, language-less text and fallbacks, and never prints a file name unless you ask for it.
@@ -109,6 +110,14 @@ The global switch only covers image-only fields: a field whose accepted file typ
 
 `enableEverywhere()`, `authorizeUsing()` and `fallbackLocaleUsing()` store process-global static state. Call them once at boot (a service provider or panel provider), never per request or per user: under Octane, Swoole or RoadRunner the values stay for every later request the worker serves. `SpatieMediaAlt::flush()` resets all of it.
 
+### Per-image buttons
+
+Each saved image in the FilePond preview gets a small round button with a chat-bubble icon, next to FilePond's image-edit pencil when present. It opens the same modal for that one image, with the heading "Image text: {file}". An amber button means the image is not described yet. The hint action stays and still edits all images.
+
+The hint action carries a `data-filament-spatie-media-alt` attribute (HTML-escaped JSON) that lists the field's saved media the user may edit. An inline script and style, added to Filament panel pages through the `PanelsRenderHook::SCRIPTS_AFTER` render hook, place the buttons and call `mountAction()` with `{media: <uuid>}`. No `filament:assets` step is needed. Forms rendered outside a Filament panel get no buttons, but the hint action still works.
+
+The action argument `media` (constant `SpatieMediaAlt::MEDIA_ARGUMENT`) scopes the modal to one uuid. A uuid that is not in the field, or a malformed value, shows an empty modal and saves nothing. Buttons appear only for saved images. A new upload gets one after the form is saved. Set `preview_buttons` to `false` in the config to switch the buttons off.
+
 ### Authorization
 
 ```php
@@ -117,7 +126,7 @@ SpatieMediaAlt::authorizeUsing(function ($record, $media) {
 });
 ```
 
-The default is the record's `update` policy when a policy exists for the record, otherwise the action is allowed. **A model without a policy is therefore editable by anyone who can open the form.** If your panel controls access some other way, register a policy for the model or an `authorizeUsing()` callback. The check runs when the modal opens (the action is hidden when it fails) and again for every media item on save. `$media` is `null` when the modal opens and the media item on save. The closure may also ask for `$component` and the other Filament injections. A per-field `authorize` argument wins over the global callback.
+The default is the record's `update` policy when a policy exists for the record, otherwise the action is allowed. **A model without a policy is therefore editable by anyone who can open the form.** If your panel controls access some other way, register a policy for the model or an `authorizeUsing()` callback. The check runs when the modal opens (the action is hidden when it fails) and again for every media item on save. Images the callback denies for a specific media item are left out of the modal, the described count and the per-image buttons. `$media` is `null` for the field-level check (showing the action) and the media item for the per-image checks (listing images and saving). The closure may also ask for `$component` and the other Filament injections. A per-field `authorize` argument wins over the global callback.
 
 ### Fallback locale
 
@@ -197,6 +206,7 @@ The value is plain text. Print it with Blade's `{{ }}`:
 | `max_length` | `250` | Maximum characters per text. |
 | `fallback_locale` | `null` | Reader fallback locale. `null` uses `app.fallback_locale`. |
 | `fallback_to_media_name` | `false` | Let the reader print the media `name` when no text exists. |
+| `preview_buttons` | `true` | Show a per-image button in the upload preview. |
 
 Precedence for `locales`, `required_locales` and `decorative`: the field's own `->withAltText()` argument, then the `enableEverywhere()` argument, then this config.
 

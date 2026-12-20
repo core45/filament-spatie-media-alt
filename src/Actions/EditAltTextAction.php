@@ -72,14 +72,13 @@ final class EditAltTextAction
             ->tooltip(static fn (Component $component): ?string => self::record(self::upload($component)) instanceof Model
                 ? null
                 : __('filament-spatie-media-alt::messages.action.save_record_first'))
-            ->modalHeading(static fn (Component $component): string => __('filament-spatie-media-alt::messages.modal.heading', [
-                'field' => (string) self::upload($component)->getLabel(),
-            ]))
+            ->modalHeading(static fn (Component $component, array $arguments): string => self::heading(self::upload($component), $options, self::scopedUuid($arguments)))
             ->modalDescription(__('filament-spatie-media-alt::messages.modal.description'))
             ->modalSubmitActionLabel(__('filament-spatie-media-alt::messages.modal.submit'))
-            ->modalWidth(Width::ThreeExtraLarge)
-            ->fillForm(static fn (Component $component): array => self::formData(self::upload($component), $options))
-            ->schema(static fn (Component $component): array => self::formSchema(self::upload($component), $options))
+            ->modalWidth(static fn (array $arguments): Width => self::scopedUuid($arguments) === null ? Width::ThreeExtraLarge : Width::ExtraLarge)
+            ->fillForm(static fn (Component $component, array $arguments): array => self::formData(self::upload($component), $options, self::scopedUuid($arguments)))
+            ->schema(static fn (Component $component, array $arguments): array => self::formSchema(self::upload($component), $options, self::scopedUuid($arguments)))
+            ->extraAttributes(static fn (Action $action, Component $component): array => self::previewButtonAttributes($action, self::upload($component), $options), merge: true)
             ->action(static function (array $data, Component $component) use ($options): void {
                 self::save(self::upload($component), $options, $data);
             });
@@ -186,9 +185,13 @@ final class EditAltTextAction
      * Saved media of the field in the field's current order, and the number of
      * files that are in the form but not saved yet.
      *
+     * With `$onlyUuid` (lowercase), only the saved media item with that uuid
+     * is returned, if it is in the field state, and pending files are not
+     * counted.
+     *
      * @return array{media: list<Media>, pending: int}
      */
-    public static function rows(SpatieMediaLibraryFileUpload $upload): array
+    public static function rows(SpatieMediaLibraryFileUpload $upload, ?string $onlyUuid = null): array
     {
         $record = self::record($upload);
 
@@ -211,21 +214,25 @@ final class EditAltTextAction
 
         foreach ((array) ($upload->getRawState() ?? []) as $value) {
             if ($value instanceof TemporaryUploadedFile) {
-                $pending++;
+                if ($onlyUuid === null) {
+                    $pending++;
+                }
 
                 continue;
             }
 
             $uuid = is_string($value) ? strtolower($value) : null;
 
-            if ($uuid === null || isset($seen[$uuid])) {
+            if ($uuid === null || isset($seen[$uuid]) || ($onlyUuid !== null && $uuid !== $onlyUuid)) {
                 continue;
             }
 
             $item = $byUuid->get($uuid);
 
             if (! $item instanceof Media) {
-                $pending++;
+                if ($onlyUuid === null) {
+                    $pending++;
+                }
 
                 continue;
             }
@@ -235,6 +242,32 @@ final class EditAltTextAction
         }
 
         return ['media' => $media, 'pending' => $pending];
+    }
+
+    /**
+     * `rows()` without the media the user may not edit, so the modal, the
+     * count and the preview buttons never show an image's texts that the
+     * writer would refuse to save.
+     *
+     * @return array{media: list<Media>, pending: int}
+     */
+    public static function editableRows(SpatieMediaLibraryFileUpload $upload, AltTextOptions $options, ?string $onlyUuid = null): array
+    {
+        $rows = self::rows($upload, $onlyUuid);
+        $record = self::record($upload);
+
+        // The default (policy) check ignores the media item and already ran
+        // for the whole field in `hidden()`; only a callback can tell images apart.
+        if (! $record instanceof Model || ! ($options->authorize ?? SpatieMediaAlt::getAuthorizeUsing()) instanceof Closure) {
+            return $rows;
+        }
+
+        $rows['media'] = array_values(array_filter(
+            $rows['media'],
+            static fn (Media $media): bool => self::authorize($upload, $options, $record, $media),
+        ));
+
+        return $rows;
     }
 
     /**
@@ -257,9 +290,77 @@ final class EditAltTextAction
         return true;
     }
 
+    /**
+     * The media uuid a per-image button asked for, lowercased. Null when the
+     * modal was opened for the whole field. A malformed argument scopes the
+     * modal to nothing rather than widening it to every image.
+     *
+     * @param  array<mixed>  $arguments
+     */
+    public static function scopedUuid(array $arguments): ?string
+    {
+        if (! array_key_exists(SpatieMediaAlt::MEDIA_ARGUMENT, $arguments)) {
+            return null;
+        }
+
+        $uuid = $arguments[SpatieMediaAlt::MEDIA_ARGUMENT];
+
+        return is_string($uuid) && preg_match('/^[A-Za-z0-9-]{1,64}$/', $uuid) === 1 ? strtolower($uuid) : '';
+    }
+
+    /**
+     * What the per-image buttons in the upload preview are built from, as one
+     * attribute on the hint action. Only saved media the user may edit get a
+     * button, and nothing is rendered while the field cannot be edited.
+     *
+     * Filament does not escape extra attribute values, so the JSON is escaped
+     * here.
+     *
+     * @return array<string, string>
+     */
+    public static function previewButtonAttributes(Action $action, SpatieMediaLibraryFileUpload $upload, AltTextOptions $options): array
+    {
+        $record = self::record($upload);
+
+        if (! config('filament-spatie-media-alt.preview_buttons', true) || ! $record instanceof Model || $upload->isDisabled()) {
+            return [];
+        }
+
+        $required = self::requiredLocales($upload, $options);
+        $media = [];
+
+        foreach (self::editableRows($upload, $options)['media'] as $item) {
+            $media[strtolower((string) $item->uuid)] = self::isDescribed($item, $required);
+        }
+
+        return [
+            SpatieMediaAlt::PREVIEW_ATTRIBUTE => e(json_encode([
+                'action' => $action->getName(),
+                'argument' => SpatieMediaAlt::MEDIA_ARGUMENT,
+                'context' => (object) $action->getContext(),
+                'label' => __('filament-spatie-media-alt::messages.action.item_label'),
+                'missingLabel' => __('filament-spatie-media-alt::messages.action.item_label_missing'),
+                'media' => (object) $media,
+            ], JSON_THROW_ON_ERROR)),
+        ];
+    }
+
+    private static function heading(SpatieMediaLibraryFileUpload $upload, AltTextOptions $options, ?string $onlyUuid): string
+    {
+        $media = $onlyUuid === null ? null : (self::editableRows($upload, $options, $onlyUuid)['media'][0] ?? null);
+
+        if ($media instanceof Media) {
+            return __('filament-spatie-media-alt::messages.modal.heading_single', ['file' => (string) $media->file_name]);
+        }
+
+        return __('filament-spatie-media-alt::messages.modal.heading', [
+            'field' => (string) $upload->getLabel(),
+        ]);
+    }
+
     private static function label(SpatieMediaLibraryFileUpload $upload, AltTextOptions $options): string
     {
-        $media = self::rows($upload)['media'];
+        $media = self::editableRows($upload, $options)['media'];
 
         if ($media === []) {
             return __('filament-spatie-media-alt::messages.action.label');
@@ -277,12 +378,12 @@ final class EditAltTextAction
     /**
      * @return array{rows: array<string, array<string, mixed>>}
      */
-    private static function formData(SpatieMediaLibraryFileUpload $upload, AltTextOptions $options): array
+    private static function formData(SpatieMediaLibraryFileUpload $upload, AltTextOptions $options, ?string $onlyUuid): array
     {
         $locales = self::locales($upload, $options);
         $rows = [];
 
-        foreach (self::rows($upload)['media'] as $media) {
+        foreach (self::editableRows($upload, $options, $onlyUuid)['media'] as $media) {
             $shown = self::shownValues($media, $locales);
 
             $rows[self::rowKey($media)] = [
@@ -330,13 +431,13 @@ final class EditAltTextAction
     /**
      * @return array<Component>
      */
-    private static function formSchema(SpatieMediaLibraryFileUpload $upload, AltTextOptions $options): array
+    private static function formSchema(SpatieMediaLibraryFileUpload $upload, AltTextOptions $options, ?string $onlyUuid): array
     {
         $locales = self::locales($upload, $options);
         $required = self::requiredLocales($upload, $options);
         $decorative = self::allowsDecorative($upload, $options);
         $maxLength = (int) config('filament-spatie-media-alt.max_length', 250);
-        ['media' => $media, 'pending' => $pending] = self::rows($upload);
+        ['media' => $media, 'pending' => $pending] = self::editableRows($upload, $options, $onlyUuid);
 
         $components = [];
 
@@ -388,7 +489,9 @@ final class EditAltTextAction
         }
 
         if ($media === [] && $pending === 0) {
-            $components[] = Text::make(__('filament-spatie-media-alt::messages.modal.empty'));
+            $components[] = Text::make($onlyUuid === null
+                ? __('filament-spatie-media-alt::messages.modal.empty')
+                : __('filament-spatie-media-alt::messages.modal.empty_single'));
         }
 
         return $components;

@@ -7,9 +7,12 @@ return [
         'label' => 'Testi delle immagini',
         'label_with_count' => 'Testi delle immagini (:described descritte su :total)',
         'save_record_first' => 'Salva prima il modulo per descriverne le immagini.',
+        'item_label' => 'Modifica il testo alternativo',
+        'item_label_missing' => 'Testo alternativo mancante: modifica',
     ],
     'modal' => [
         'heading' => 'Testi delle immagini: :field',
+        'heading_single' => 'Testo dell\'immagine: :file',
         'description' => 'Descrivi ogni immagine per le persone che non possono vederla e per i motori di ricerca. Le modifiche vengono salvate premendo il pulsante qui sotto, indipendentemente dal modulo.',
         'submit' => 'Salva testi',
         'alt' => 'Testo alternativo',
@@ -19,6 +22,7 @@ return [
         'row_missing' => ':file (descrizione mancante)',
         'pending' => '{1} 1 nuovo file non è ancora salvato. Salva prima il modulo, poi descrivilo.|[2,*] :count nuovi file non sono ancora salvati. Salva prima il modulo, poi descrivili.',
         'empty' => 'Questo campo non ha immagini salvate.',
+        'empty_single' => 'Questa immagine non è salvata in questo campo, oppure non puoi modificarla.',
     ],
     'notifications' => [
         'saved' => '{0} Nessuna modifica.|{1} 1 testo di immagine salvato.|[2,*] :count testi di immagini salvati.',
